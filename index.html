@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>パタパタ鳥ジャンプ！ - コイン＆ショップ機能付き</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0; padding: 10px;
+            background: #222; color: white;
+            font-family: sans-serif;
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            min-height: 100vh; overflow: hidden;
+        }
+        .game-wrapper {
+            position: relative;
+            width: 320px; height: 480px;
+            max-width: 100%;
+        }
+        #gameCanvas {
+            background: #70c5ce; border: 4px solid #333;
+            border-radius: 10px; width: 100%; height: 100%;
+            display: block; box-shadow: 0 0 20px rgba(0,0,0,0.5);
+        }
+        .menu-screen {
+            position: absolute; top: 4px; left: 4px;
+            width: calc(100% - 8px); height: calc(100% - 8px);
+            background: rgba(0, 0, 0, 0.75);
+            border-radius: 6px;
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            z-index: 10; padding: 15px; text-align: center;
+        }
+        h1 { margin: 0 0 5px 0; font-size: 24px; color: #ffeb3b; text-shadow: 0 0 10px #ff9800; }
+        p { margin: 0 0 10px 0; color: #fff; font-size: 13px; line-height: 1.4; }
+        .score-box { font-size: 18px; font-weight: bold; color: #fff; margin-bottom: 2px; }
+        .highscore-box { font-size: 16px; font-weight: bold; color: #ffeb3b; margin-bottom: 10px; }
+        .coin-info { font-size: 18px; font-weight: bold; color: #ffd700; margin-bottom: 15px; }
+        
+        .btn-main {
+            padding: 10px 30px; font-size: 16px;
+            background: #ff9800; color: white; border: none;
+            border-radius: 25px; cursor: pointer; font-weight: bold;
+            box-shadow: 0 4px #e65100; transition: 0.1s;
+            width: 160px; margin: 5px 0;
+        }
+        .btn-main:active { transform: translateY(4px); box-shadow: 0 0 #e65100; }
+        .btn-sub { background: #2196f3; box-shadow: 0 4px #0b7dda; }
+        .btn-code { background: #9c27b0; box-shadow: 0 4px #7b1fa2; }
+        .btn-shop { background: #e91e63; box-shadow: 0 4px #c2185b; }
+        
+        /* ショップ画面専用スタイル */
+        .shop-grid {
+            display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px;
+            width: 100%; max-width: 260px; margin-bottom: 15px;
+        }
+        .shop-item {
+            background: rgba(255,255,255,0.15); padding: 8px; border-radius: 8px;
+            display: flex; flex-direction: column; align-items: center; border: 2px solid transparent;
+        }
+        .shop-item.equipped { border-color: #00ff66; background: rgba(0,255,102,0.1); }
+        .color-preview { width: 24px; height: 24px; border-radius: 50%; border: 2px solid #000; margin-bottom: 5px; }
+        .btn-buy {
+            padding: 4px 10px; font-size: 12px; background: #fff; color: #222;
+            border: none; border-radius: 4px; font-weight: bold; cursor: pointer; width: 100%;
+        }
+        
+        .code-container {
+            display: none; flex-direction: column; margin-bottom: 10px; background: rgba(255,255,255,0.1);
+            padding: 8px; border-radius: 10px; border: 1px solid #9c27b0; width: 180px;
+        }
+        .code-input { padding: 4px; font-size: 12px; border-radius: 4px; border: none; text-align: center; margin-bottom: 5px; }
+        .code-btn-submit { background: #9c27b0; color: white; border: none; padding: 4px; border-radius: 4px; cursor: pointer; font-weight: bold; }
+
+        .hud-score {
+            position: absolute; top: 20px; left: 0; width: 100%;
+            text-align: center; font-size: 24px; font-weight: bold;
+            color: #ffeb3b; text-shadow: 2px 2px 0 #000; z-index: 5;
+            pointer-events: none; display: none;
+        }
+    </style>
+</head>
+<body>
+
+<div class="game-wrapper">
+    <div class="hud-score" id="hudScore">SCORE: 0</div>
+
+    <!-- スタートメニュー画面 -->
+    <div class="menu-screen" id="startMenu">
+        <h1>パタパタ鳥ジャンプ！</h1>
+        <div class="highscore-box" id="menuHighScore">BEST: 0</div>
+        <div class="coin-info" id="menuCoinInfo">COINS: 🟡0</div>
+        
+        <button class="btn-main btn-shop" onclick="openShop()">SHOP (ショップ)</button>
+        <button class="btn-main btn-code" onclick="toggleCodeInput()">CODE (暗号)</button>
+        <div class="code-container" id="codeContainer">
+            <input type="text" id="cheatCodeInput" class="code-input" placeholder="暗号を入力...">
+            <button class="code-btn-submit" onclick="applyCheatCode()">決定</button>
+        </div>
+        <button class="btn-main" onclick="startGame()">START</button>
+    </div>
+
+    <!-- ショップ画面 -->
+    <div class="menu-screen" id="shopMenu" style="display: none;">
+        <h1>SKIN SHOP</h1>
+        <div class="coin-info" id="shopCoinInfo">COINS: 🟡0</div>
+        <div class="shop-grid" id="shopGrid"></div>
+        <button class="btn-main btn-sub" onclick="closeShop()">戻る</button>
+    </div>
+
+    <!-- ゲームオーバー画面 -->
+    <div class="menu-screen" id="gameOverMenu" style="display: none;">
+        <h1>GAME OVER</h1>
+        <div class="score-box" id="finalScore">SCORE: 0</div>
+        <div class="coin-info" id="gainedCoins" style="margin-bottom:5px; color:#00ff66;">GET COINS: +0</div>
+        <div class="highscore-box" id="finalHighScore">BEST: 0</div>
+        <button class="btn-main btn-sub" onclick="backToMenu()">MENU</button>
+        <button class="btn-main" onclick="resetGame()">RETRY</button>
+    </div>
+
+    <canvas id="gameCanvas" width="320" height="480"></canvas>
+</div>
+
+<script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    let gameState = 'menu';
+    let score = 0; let highScore = 0; let coins = 0;
+    
+    let birdY = canvas.height / 2; let birdX = 50;
+    let velocity = 0; const gravity = 0.4; const jump = -6.5; 
+    
+    let pipeSpeed = 2; let isGodMode = false;
+    let pipes = []; const pipeWidth = 50; const pipeGap = 120;
+
+    // ショップとスキンのデータ
+    let currentSkin = "yellow";
+    let ownedSkins = ["yellow"]; // 最初は黄色を所持
+    const skinList = [
+        { id: "yellow", name: "キイロ", color: "#ffeb3b", price: 0 },
+        { id: "pink", name: "モモ", color: "#ff69b4", price: 10 },
+        { id: "blue", name: "アオ", color: "#1e90ff", price: 30 },
+        { id: "gold", name: "ゴールド", color: "#ffd700", price: 100 }
+    ];
+
+    function loadGameData() {
+        const savedScore = localStorage.getItem("flappy_highscore");
+        highScore = savedScore !== null ? parseInt(savedScore, 10) : 0;
+        
+        const savedCoins = localStorage.getItem("flappy_coins");
+        coins = savedCoins !== null ? parseInt(savedCoins, 10) : 0;
+
+        const savedSkin = localStorage.getItem("flappy_current_skin");
+        if (savedSkin !== null) currentSkin = savedSkin;
+
+        const savedOwned = localStorage.getItem("flappy_owned_skins");
+        if (savedOwned !== null) ownedSkins = JSON.parse(savedOwned);
+
+        updateCurrencyText();
+    }
+
+    function saveGameData() {
+        localStorage.setItem("flappy_highscore", highScore);
+        localStorage.setItem("flappy_coins", coins);
+        localStorage.setItem("flappy_current_skin", currentSkin);
+        localStorage.setItem("flappy_owned_skins", JSON.stringify(ownedSkins));
+    }
+
+    function updateCurrencyText() {
+        document.getElementById("menuHighScore").innerText = "BEST: " + highScore;
+        document.getElementById("menuCoinInfo").innerText = "COINS: 🟡" + coins;
+        document.getElementById("shopCoinInfo").innerText = "COINS: 🟡" + coins;
+    }    function openShop() {
+        document.getElementById("startMenu").style.display = "none";
+        document.getElementById("shopMenu").style.display = "flex";
+        renderShop();
+    }
+
+    function closeShop() {
+        document.getElementById("shopMenu").style.display = "none";
+        document.getElementById("startMenu").style.display = "flex";
+    }
+
+    function renderShop() {
+        const grid = document.getElementById("shopGrid");
+        grid.innerHTML = "";
+        skinList.forEach(skin => {
+            const isOwned = ownedSkins.includes(skin.id);
+            const isEquipped = currentSkin === skin.id;
+            
+            const item = document.createElement("div");
+            item.className = "shop-item" + (isEquipped ? " equipped" : "");
+            
+            let btnText = "装備";
+            if (!isOwned) btnText = "🟡" + skin.price;
+            else if (isEquipped) btnText = "装備中";
+
+            item.innerHTML = `
+                <div class="color-preview" style="background:${skin.color}"></div>
+                <div style="font-size:12px; margin-bottom:4px; font-weight:bold;">${skin.name}</div>
+                <button class="btn-buy" id="btn-${skin.id}">${btnText}</button>
+            `;
+            grid.appendChild(item);
+
+            document.getElementById(`btn-${skin.id}`).onclick = function() {
+                if (!isOwned) {
+                    if (coins >= skin.price) {
+                        coins -= skin.price; ownedSkins.push(skin.id); currentSkin = skin.id;
+                        saveGameData(); updateCurrencyText(); renderShop();
+                    } else { alert("❌ コインが足りないよ！もっと土管をくぐろう！"); }
+                } else {
+                    currentSkin = skin.id; saveGameData(); renderShop();
+                }
+            };
+        });
+    }
+
+    function toggleCodeInput() {
+        const container = document.getElementById("codeContainer");
+        container.style.display = container.style.display === "flex" ? "none" : "flex";
+    }
+
+    function applyCheatCode() {
+        const code = document.getElementById("cheatCodeInput").value.trim().toLowerCase();
+        if (code === "slow") { pipeSpeed = 1; alert("🔮 土管がゆっくりになった！"); }
+        else if (code === "god") { isGodMode = true; alert("🌟 無敵モードになった！"); }
+        else if (code === "rich") { coins += 50; updateCurrencyText(); alert("🟡 隠し金庫を発見！コイン+50枚！"); saveGameData(); }
+        else if (code === "normal") { pipeSpeed = 2; isGodMode = false; alert("🌀 通常モードに戻したよ。"); }
+        else { alert("❌ 正しい暗号を入れてね！"); }
+        document.getElementById("cheatCodeInput").value = ""; toggleCodeInput();
+    }
+
+    function spawnPipe() {
+        let minHeight = 40; let maxHeight = canvas.height - pipeGap - 40;
+        let height = Math.floor(Math.random() * (maxHeight - minHeight + 1)) + minHeight;
+        pipes.push({ x: canvas.width, top: height, bottom: canvas.height - height - pipeGap, passed: false });
+    }
+
+    function startGame() {
+        document.getElementById("startMenu").style.display = "none";
+        document.getElementById("hudScore").style.display = "block";
+        gameState = 'playing'; pipes = []; spawnPipe();
+    }
+
+    function resetGame() {
+        document.getElementById("gameOverMenu").style.display = "none";
+        document.getElementById("hudScore").innerText = "SCORE: 0";
+        score = 0; birdY = canvas.height / 2; velocity = 0; startGame();
+    }
+
+    function backToMenu() {
+        document.getElementById("gameOverMenu").style.display = "none";
+        document.getElementById("hudScore").style.display = "none";
+        document.getElementById("hudScore").innerText = "SCORE: 0";
+        score = 0; birdY = canvas.height / 2; velocity = 0; pipes = [];
+        gameState = 'menu'; loadGameData();
+        document.getElementById("startMenu").style.display = "flex";
+    }
+
+    function action() { if (gameState === 'playing') { velocity = jump; playSound('jump'); } }
+    document.addEventListener("mousedown", action);
+    document.addEventListener("touchstart", function(e) { if(gameState === 'playing') { action(); e.preventDefault(); } }, { passive: false });
+
+    function playSound(type) {
+        try {
+            const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain();
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            if (type === 'jump') {
+                osc.type = 'sine'; osc.frequency.setValueAtTime(400, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(800, audioCtx.currentTime + 0.1);
+                gain.gain.setValueAtTime(0.04, audioCtx.currentTime); osc.start(); osc.stop(audioCtx.currentTime + 0.1);
+            } else if (type === 'score') {
+                osc.type = 'triangle'; osc.frequency.setValueAtTime(587.33, audioCtx.currentTime);
+                osc.frequency.setValueAtTime(880, audioCtx.currentTime + 0.1);
+                gain.gain.setValueAtTime(0.04, audioCtx.currentTime); osc.start(); osc.stop(audioCtx.currentTime + 0.2);
+            } else if (type === 'over') {
+                osc.type = 'sawtooth'; osc.frequency.setValueAtTime(300, audioCtx.currentTime);
+                osc.frequency.linearRampToValueAtTime(100, audioCtx.currentTime + 0.4);
+                gain.gain.setValueAtTime(0.08, audioCtx.currentTime); osc.start(); osc.stop(audioCtx.currentTime + 0.4);
+            }
+        } catch(e) {}
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // 現在装備しているスキン（色）の割り出し
+        const currentSkinData = skinList.find(s => s.id === currentSkin) || skinList[0];
+        let birdColor = isGodMode ? "#e91e63" : currentSkinData.color;
+
+        // 鳥の描画
+        ctx.beginPath(); ctx.arc(birdX, birdY, 12, 0, Math.PI * 2);
+        ctx.fillStyle = birdColor; ctx.fill(); ctx.strokeStyle = "#000"; ctx.lineWidth = 2; ctx.stroke(); ctx.closePath();
+
+        // くちばし
+        ctx.beginPath(); ctx.fillStyle = "#ff5722";
+        ctx.moveTo(birdX + 7, birdY - 4); ctx.lineTo(birdX + 17, birdY); ctx.lineTo(birdX + 7, birdY + 4);
+        ctx.fill(); ctx.closePath();
+
+        if (gameState === 'playing') {
+            velocity += gravity; birdY += velocity;
+
+            if (birdY + 12 > canvas.height || birdY - 12 < 0) {
+                if (isGodMode) {
+                    if (birdY - 12 < 0) birdY = 12; if (birdY + 12 > canvas.height) birdY = canvas.height - 12;
+                    velocity = 0;
+                } else { endGame(); }
+            }
+
+            for (let i = pipes.length - 1; i >= 0; i--) {
+                pipes[i].x -= pipeSpeed;
+                ctx.fillStyle = "#4caf50";
+                ctx.fillRect(pipes[i].x, 0, pipeWidth, pipes[i].top);
+                ctx.strokeRect(pipes[i].x, 0, pipeWidth, pipes[i].top);
+                ctx.fillRect(pipes[i].x, canvas.height - pipes[i].bottom, pipeWidth, pipes[i].bottom);
+                ctx.strokeRect(pipes[i].x, canvas.height - pipes[i].bottom, pipeWidth, pipes[i].bottom);
+
+                if (!isGodMode && birdX + 12 > pipes[i].x && birdX - 12 < pipes[i].x + pipeWidth) {
+                    if (birdY - 12 < pipes[i].top || birdY + 12 > canvas.height - pipes[i].bottom) { endGame(); }
+                }
+
+                if (!pipes[i].passed && pipes[i].x + pipeWidth < birdX) {
+                    pipes[i].passed = true; score++; playSound('score');
+                    document.getElementById("hudScore").innerText = "SCORE: " + score;
+                }
+                if (pipes[i].x + pipeWidth < 0) { pipes.splice(i, 1); }
+            }
+            if (pipes.length > 0 && pipes[pipes.length - 1].x < canvas.width - 160) { spawnPipe(); }
+        }
+        requestAnimationFrame(draw);
+    }
+
+    function endGame() {
+        gameState = 'over'; playSound('over');
+        
+        // コイン獲得（スコア分を追加）
+        coins += score;
+        if (score > highScore) { highScore = score; }
+        saveGameData();
+
+        document.getElementById("hudScore").style.display = "none";
+        document.getElementById("finalScore").innerText = "SCORE: " + score;
+        document.getElementById("gainedCoins").innerText = "GET COINS: +🟡" + score;
+        document.getElementById("finalHighScore").innerText = "BEST: " + highScore;
+        document.getElementById("gameOverMenu").style.display = "flex";
+    }
+
+    loadGameData(); draw();
+</script>
+</body>
+</html>
+
